@@ -10,7 +10,7 @@ import android.content.Context;
 public interface Addon {
     int API_VERSION = 1;
 
-    /** Called once after loading, on the main thread. */
+    /** Called once after loading (on a worker thread). */
     void init(Context appContext, Host host);
 
     /** Starts what the addon serves when the user has it switched on. Safe to call again. */
