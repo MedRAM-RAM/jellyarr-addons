@@ -1,0 +1,65 @@
+name: Release addons
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'jellyfin/**', 'stremio/**', '.github/workflows/release.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-addons
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Build the Jellyfin plugin
+        run: |
+          set -euo pipefail
+          dotnet build jellyfin/JellyarrSubtitles.csproj --configuration Release -o "$RUNNER_TEMP/jf"
+          mkdir -p out
+          cp "$RUNNER_TEMP/jf/JellyarrSubtitles.dll" jellyfin/meta.json "$RUNNER_TEMP/"
+          (cd "$RUNNER_TEMP" && zip -j "$GITHUB_WORKSPACE/out/jellyfin-subtitles.zip" JellyarrSubtitles.dll meta.json)
+
+      - name: Write the index (addons.json)
+        env:
+          TAG: addons-${{ github.run_number }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VER=$(python3 -c 'import json;print(json.load(open("jellyfin/meta.json"))["version"])')
+          SHA=$(sha256sum out/jellyfin-subtitles.zip | cut -d' ' -f1)
+          python3 - "$VER" "$SHA" <<'PY'
+          import json, os, sys
+          ver, sha = sys.argv[1], sys.argv[2]
+          base = f"https://github.com/{os.environ['REPO']}/releases/download/{os.environ['TAG']}"
+          index = {"addons": [{
+              "id": "jellyfin-subtitles",
+              "name": "Jellyarr Subtitles (Jellyfin plugin)",
+              "version": ver,
+              "url": f"{base}/jellyfin-subtitles.zip",
+              "sha256": sha,
+          }]}
+          json.dump(index, open("out/addons.json", "w"), indent=2)
+          PY
+          cat out/addons.json
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: addons-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" out/addons.json out/jellyfin-subtitles.zip \
+            --title "Addons $TAG" --notes "Built from ${GITHUB_SHA}. The Jellyarr app reads addons.json from the latest release." --latest

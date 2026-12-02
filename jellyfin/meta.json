@@ -1,0 +1,14 @@
+{
+  "guid": "9d6c1c52-7a43-4b0e-9d3e-5a1f0c2b7e41",
+  "name": "Jellyarr Subtitles",
+  "description": "Subtitles from your Jellyarr app (SubDL, SubSource, Wyzie, OpenSubtitles and your own addons).",
+  "overview": "Jellyfin subtitle search through the Jellyarr app",
+  "owner": "MedRAM-RAM",
+  "category": "Subtitles",
+  "version": "1.0.0.0",
+  "targetAbi": "10.11.0.0",
+  "framework": "net9.0",
+  "status": "Active",
+  "autoUpdate": false,
+  "assemblies": [ "JellyarrSubtitles.dll" ]
+}
