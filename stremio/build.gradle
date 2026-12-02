@@ -1,0 +1,27 @@
+// The Jellyarr Stremio addon: plays the Jellyfin library in Stremio/Nuvio and serves subtitles.
+// Output: an Android library whose classes are turned into addon.jar (classes.dex) by the release workflow.
+plugins {
+    id "com.android.library"
+}
+
+android {
+    namespace "com.jellyarr.addon"
+    compileSdk 36
+    defaultConfig { minSdk 21 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    testOptions {
+        unitTests {
+            returnDefaultValues = true
+        }
+    }
+}
+
+dependencies {
+    compileOnly project(":api")
+    testImplementation project(":api")
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20231013"
+}

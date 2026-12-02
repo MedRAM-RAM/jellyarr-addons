@@ -2,21 +2,21 @@ name: Release addons
 
 on:
   push:
-    branches: [ main ]
-    paths: [ 'jellyfin/**', 'stremio/**', '.github/workflows/release.yml' ]
+    branches: [ main, 'ccr-*' ]
+    paths: [ 'jellyfin/**', 'stremio/**', 'api/**', '.github/workflows/release.yml', 'build.gradle', 'settings.gradle' ]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-addons
+  group: release-addons-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -24,6 +24,21 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0.x
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Android SDK
+        run: |
+          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;36.0.0" > /dev/null
 
       - name: Build the Jellyfin plugin
         run: |
@@ -33,26 +48,41 @@ jobs:
           cp "$RUNNER_TEMP/jf/JellyarrSubtitles.dll" jellyfin/meta.json "$RUNNER_TEMP/"
           (cd "$RUNNER_TEMP" && zip -j "$GITHUB_WORKSPACE/out/jellyfin-subtitles.zip" JellyarrSubtitles.dll meta.json)
 
+      - name: Test and build the Stremio addon
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :stremio:testDebugUnitTest :stremio:assembleRelease :api:assembleRelease
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          W="$RUNNER_TEMP/stremio"; mkdir -p "$W/api"
+          unzip -q -o stremio/build/outputs/aar/stremio-release.aar classes.jar -d "$W"
+          unzip -q -o api/build/outputs/aar/api-release.aar classes.jar -d "$W/api"
+          # the addon's classes only (the app already has the api classes), as dex inside a jar
+          "$SDK/build-tools/36.0.0/d8" --release --min-api 21 --lib "$SDK/platforms/android-36/android.jar" \
+            --classpath "$W/api/classes.jar" --output "$W/addon.jar" "$W/classes.jar"
+          unzip -l "$W/addon.jar" | grep classes.dex
+          cp stremio/meta.json "$W/meta.json"
+          (cd "$W" && zip -j "$GITHUB_WORKSPACE/out/stremio-bridge.zip" addon.jar meta.json)
+
       - name: Write the index (addons.json)
         env:
           TAG: addons-${{ github.run_number }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          VER=$(python3 -c 'import json;print(json.load(open("jellyfin/meta.json"))["version"])')
-          SHA=$(sha256sum out/jellyfin-subtitles.zip | cut -d' ' -f1)
-          python3 - "$VER" "$SHA" <<'PY'
-          import json, os, sys
-          ver, sha = sys.argv[1], sys.argv[2]
+          python3 - <<'PY'
+          import hashlib, json, os
           base = f"https://github.com/{os.environ['REPO']}/releases/download/{os.environ['TAG']}"
-          index = {"addons": [{
-              "id": "jellyfin-subtitles",
-              "name": "Jellyarr Subtitles (Jellyfin plugin)",
-              "version": ver,
-              "url": f"{base}/jellyfin-subtitles.zip",
-              "sha256": sha,
-          }]}
-          json.dump(index, open("out/addons.json", "w"), indent=2)
+          def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
+          jf = json.load(open('jellyfin/meta.json'))
+          st = json.load(open('stremio/meta.json'))
+          index = {"addons": [
+              {"id": "jellyfin-subtitles", "kind": "jellyfin-plugin", "name": "Jellyarr Subtitles (Jellyfin plugin)",
+               "description": "Adds the app's subtitle sources to Jellyfin's own subtitle search.",
+               "version": jf["version"], "url": f"{base}/jellyfin-subtitles.zip", "sha256": sha('out/jellyfin-subtitles.zip')},
+              {"id": st["id"], "kind": "dex", "name": st["name"], "description": st["description"], "api": st["api"],
+               "version": st["version"], "url": f"{base}/stremio-bridge.zip", "sha256": sha('out/stremio-bridge.zip')},
+          ]}
+          json.dump(index, open('out/addons.json', 'w'), indent=2)
           PY
           cat out/addons.json
 
@@ -61,5 +91,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: addons-${{ github.run_number }}
         run: |
-          gh release create "$TAG" out/addons.json out/jellyfin-subtitles.zip \
-            --title "Addons $TAG" --notes "Built from ${GITHUB_SHA}. The Jellyarr app reads addons.json from the latest release." --latest
+          FLAGS="--prerelease"
+          if [ "${GITHUB_REF_NAME}" = "main" ]; then FLAGS="--latest"; fi
+          gh release create "$TAG" out/addons.json out/jellyfin-subtitles.zip out/stremio-bridge.zip $FLAGS \
+            --target "$GITHUB_SHA" --title "Addons $TAG" \
+            --notes "Built from ${GITHUB_SHA}. The Jellyarr app reads addons.json from the latest release."

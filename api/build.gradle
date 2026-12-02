@@ -1,0 +1,15 @@
+// The contract between the Jellyarr app and an addon. Compiled against Android, never packaged into an addon:
+// the app already has these classes and the addon finds them through its parent class loader.
+plugins {
+    id "com.android.library"
+}
+
+android {
+    namespace "com.jellyarr.addons.api"
+    compileSdk 36
+    defaultConfig { minSdk 21 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
