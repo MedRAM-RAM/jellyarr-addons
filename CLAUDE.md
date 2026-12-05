@@ -16,3 +16,6 @@ Settings > Addons.
 - `.github/workflows/release.yml` tests, builds and publishes `addons-<run>` on every push to `main` (a pre-release for
   other branches). After pushing, check the "Release addons" run succeeded.
 - The Jellyfin token and API keys never appear in a URL or a log line. Nothing here may open a public address.
+
+## Design rules (unprompted)
+Skills in `.claude/skills/unprompted*` (github.com/mocasus/unprompted, MIT), mode `during` (`.unpromptedrc.json`). Follow them for any UI or copy change.
