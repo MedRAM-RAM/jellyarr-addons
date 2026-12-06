@@ -826,6 +826,7 @@ public final class StremioBridge {
         long sent = 0;
         long startPos = 0, total = -1;
         boolean marked = false;
+        long lastProgress = System.currentTimeMillis();
         final Context wc = app;
         final int watchedPct = wc == null ? 90 : getWatchedPct(wc), watchedMinMb = wc == null ? 4 : getWatchedMinMb(wc);
         boolean closedEarly = false;
@@ -881,6 +882,11 @@ public final class StremioBridge {
                     sent += n;
                     // mark as soon as the last 10 % is reached, not only when the player closes the connection
                     if (!marked && watchedToEnd(startPos, sent, total, watchedPct, watchedMinMb)) { marked = true; markWatched(r.proxyUrl); }
+                    // where the player is, in Jellyfin's "continue watching" (and for the app's live Trakt scrobble)
+                    if (!marked && sent >= 4L * 1024 * 1024 && System.currentTimeMillis() - lastProgress > PROGRESS_EVERY_MS) {
+                        lastProgress = System.currentTimeMillis();
+                        reportProgress(r.proxyUrl, startPos + sent, total);
+                    }
                 }
                 out.flush();
             } catch (java.io.IOException e) {
@@ -889,6 +895,7 @@ public final class StremioBridge {
         } finally {
             conn.disconnect();
             if (!marked && watchedToEnd(startPos, sent, total, watchedPct, watchedMinMb)) markWatched(r.proxyUrl);
+            else if (!marked && sent >= 4L * 1024 * 1024) reportProgress(r.proxyUrl, startPos + sent, total);
             if (r.proxyUrl.contains("/Videos/") && r.proxyUrl.contains("/stream") && (sent > 256 * 1024 || ttfb > 3000)) {
                 long ms = Math.max(1, System.currentTimeMillis() - t0);
                 String rate = sent > 256 * 1024 ? String.format(Locale.US, " %.1f Mbit/s", sent * 8.0 / 1000.0 / ms) : "";
@@ -952,6 +959,62 @@ public final class StremioBridge {
     static void jfAuth(Map<String, String> h, String token) {
         h.put("X-Emby-Token", token);
         h.put("Authorization", jfAuthHeader(token));
+    }
+
+    static final long PROGRESS_EVERY_MS = 30_000L;
+    private final Map<String, Long> runtimeTicks = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Position (ticks) of byte {@code pos} of a {@code total}-byte file that lasts {@code runtime} ticks. */
+    static long positionTicks(long pos, long total, long runtime) {
+        if (total <= 0 || runtime <= 0 || pos <= 0) return 0;
+        return (long) (runtime * Math.min(1.0, pos / (double) total));
+    }
+
+    /**
+     * Saves the playback position of the Jellyfin item behind a /Videos/<id>/stream URL (and "played just now"), so
+     * Jellyfin's "continue watching" follows Stremio / Nuvio and the app can scrobble the play to Trakt. In the
+     * background; never throws. The position is estimated from the bytes the player has read.
+     */
+    private void reportProgress(final String proxyUrl, final long pos, final long total) {
+        final Context c = app;
+        final ExecutorService p = pool;
+        if (c == null || p == null || !isMarkWatched(c) || total <= 0) return;
+        Matcher m = VIDEO_ITEM.matcher(proxyUrl);
+        if (!m.find()) return;
+        final String id = m.group(1);
+        try {
+            p.execute(() -> {
+                try {
+                    String uid = userId(c);
+                    Long rt = runtimeTicks.get(id);
+                    if (rt == null) {
+                        rt = new JSONObject(jfGet(c, "/Users/" + uid + "/Items/" + id)).optLong("RunTimeTicks", 0);
+                        runtimeTicks.put(id, rt);
+                    }
+                    long ticks = positionTicks(pos, total, rt);
+                    if (ticks <= 0) return;
+                    java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+                    f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                    byte[] body = new JSONObject().put("PlaybackPositionTicks", ticks)
+                            .put("LastPlayedDate", f.format(new java.util.Date())).toString().getBytes(StandardCharsets.UTF_8);
+                    HttpURLConnection w = (HttpURLConnection) new URL(JF + "/UserItems/" + id + "/UserData?userId=" + uid).openConnection();
+                    w.setRequestMethod("POST");
+                    w.setConnectTimeout(5000);
+                    w.setReadTimeout(10000);
+                    String token = jfToken(c);
+                    w.setRequestProperty("X-Emby-Token", token);
+                    w.setRequestProperty("Authorization", jfAuthHeader(token));
+                    w.setRequestProperty("Content-Type", "application/json");
+                    w.setDoOutput(true);
+                    try (OutputStream o = w.getOutputStream()) { o.write(body); }
+                    int code = w.getResponseCode();
+                    w.disconnect();
+                    if (code >= 400) log("progress: Jellyfin HTTP " + code);
+                } catch (Throwable t) {
+                    Log.w(TAG, "progress: " + t.getMessage());
+                }
+            });
+        } catch (Throwable ignored) {}
     }
 
     private static String reason(int code) {
@@ -1144,7 +1207,7 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.3.1");
+        m.put("version", "1.4.0");
         m.put("name", "Jellyarr");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
         m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");

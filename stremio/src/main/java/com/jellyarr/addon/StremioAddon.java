@@ -71,7 +71,7 @@ public final class StremioAddon implements Addon {
             general.put(field("enabled", "bool", t("Addon on"), t("Serves your Jellyfin library and subtitles to Stremio and Nuvio on your home network.")));
             general.put(field("watched_pct", "int", t("Counts as watched after (%)"), t("Share of the movie or episode that must have been played (50 to 100).")));
             general.put(field("watched_min_mb", "int", t("Smallest stretch that counts (MB)"), t("Players also read the end of a file for its index; a read shorter than this never marks a title as watched.")));
-            general.put(field("mark_watched", "bool", t("Mark as watched in Jellyfin"), t("When a player plays a movie or episode through to the end, Jellyfin shows it as watched.")));
+            general.put(field("mark_watched", "bool", t("Progress and watched in Jellyfin"), t("Where you are in Stremio / Nuvio is saved in Jellyfin every 30 seconds (continue watching, live Trakt scrobble in the app), and a title played through to the end is shown as watched.")));
             groups.put(new JSONObject().put("title", t("Addon")).put("fields", general));
 
             JSONArray subs = new JSONArray();

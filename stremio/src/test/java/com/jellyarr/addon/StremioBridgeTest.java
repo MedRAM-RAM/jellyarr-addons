@@ -342,4 +342,11 @@ public class StremioBridgeTest {
         org.junit.Assert.assertTrue(h.get("Authorization").startsWith("MediaBrowser "));
         org.junit.Assert.assertTrue(h.get("Authorization").contains("Token=\"tok\""));
     }
+
+    @Test public void positionFromBytes() {
+        org.junit.Assert.assertEquals(0, StremioBridge.positionTicks(0, 1000, 600));
+        org.junit.Assert.assertEquals(300, StremioBridge.positionTicks(500, 1000, 600));
+        org.junit.Assert.assertEquals(600, StremioBridge.positionTicks(2000, 1000, 600));
+        org.junit.Assert.assertEquals(0, StremioBridge.positionTicks(500, 0, 600));
+    }
 }
