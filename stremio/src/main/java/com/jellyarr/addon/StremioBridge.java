@@ -446,6 +446,12 @@ public final class StremioBridge {
     /** Tell Jellyfin an item was watched when a player streams it to (nearly) the end. */
     public static boolean isMarkWatched(Context c) { return cfgBool(c, "mark_watched", true); }
     public static void setMarkWatched(Context c, boolean on) { prefs(c).edit().putBoolean("mark_watched", on).apply(); }
+    /** Share of the file (percent) that must have been streamed for the title to count as watched. */
+    public static int getWatchedPct(Context c) { return intPref(c, "watched_pct", 90, 50, 100); }
+    public static boolean setWatchedPct(Context c, String t) { return saveInt(c, "watched_pct", t, 50, 100); }
+    /** Smallest stretch (MB) one connection must deliver to count: players also read a file's tail for its index. */
+    public static int getWatchedMinMb(Context c) { return intPref(c, "watched_min_mb", 4, 1, 500); }
+    public static boolean setWatchedMinMb(Context c, String t) { return saveInt(c, "watched_min_mb", t, 1, 500); }
     public static boolean isSubTitles(Context c) { return cfgBool(c, "sub_titles", true); }
     public static void setSubTitles(Context c, boolean on) { prefs(c).edit().putBoolean("sub_titles", on).apply(); }
     public static boolean isOsV3(Context c) { return cfgBool(c, "sub_osv3", true); }
@@ -820,6 +826,8 @@ public final class StremioBridge {
         long sent = 0;
         long startPos = 0, total = -1;
         boolean marked = false;
+        final Context wc = app;
+        final int watchedPct = wc == null ? 90 : getWatchedPct(wc), watchedMinMb = wc == null ? 4 : getWatchedMinMb(wc);
         boolean closedEarly = false;
         try {
             conn.setInstanceFollowRedirects(false);
@@ -872,7 +880,7 @@ public final class StremioBridge {
                     out.write(buf, 0, n);
                     sent += n;
                     // mark as soon as the last 10 % is reached, not only when the player closes the connection
-                    if (!marked && watchedToEnd(startPos, sent, total)) { marked = true; markWatched(r.proxyUrl); }
+                    if (!marked && watchedToEnd(startPos, sent, total, watchedPct, watchedMinMb)) { marked = true; markWatched(r.proxyUrl); }
                 }
                 out.flush();
             } catch (java.io.IOException e) {
@@ -880,7 +888,7 @@ public final class StremioBridge {
             }
         } finally {
             conn.disconnect();
-            if (!marked && watchedToEnd(startPos, sent, total)) markWatched(r.proxyUrl);
+            if (!marked && watchedToEnd(startPos, sent, total, watchedPct, watchedMinMb)) markWatched(r.proxyUrl);
             if (r.proxyUrl.contains("/Videos/") && r.proxyUrl.contains("/stream") && (sent > 256 * 1024 || ttfb > 3000)) {
                 long ms = Math.max(1, System.currentTimeMillis() - t0);
                 String rate = sent > 256 * 1024 ? String.format(Locale.US, " %.1f Mbit/s", sent * 8.0 / 1000.0 / ms) : "";
@@ -898,7 +906,11 @@ public final class StremioBridge {
      * bytes of a file for its index, which must not count) and ended within the last 10 % of the file.
      */
     static boolean watchedToEnd(long startPos, long sent, long total) {
-        return total > 0 && sent >= 4L * 1024 * 1024 && startPos + sent >= total * 0.9;
+        return watchedToEnd(startPos, sent, total, 90, 4);
+    }
+
+    static boolean watchedToEnd(long startPos, long sent, long total, int pct, int minMb) {
+        return total > 0 && sent >= minMb * 1024L * 1024 && startPos + sent >= total * (pct / 100.0);
     }
 
     /** Marks the Jellyfin item behind a /Videos/<id>/stream URL as played, in the background. Never throws. */
@@ -1118,7 +1130,7 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.2.1");
+        m.put("version", "1.3.0");
         m.put("name", "Jellyarr");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
         m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");

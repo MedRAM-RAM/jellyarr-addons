@@ -326,4 +326,12 @@ public class StremioBridgeTest {
         org.junit.Assert.assertEquals(2019, StremioBridge.yearOf("2019-2023"));
         org.junit.Assert.assertEquals(0, StremioBridge.yearOf(""));
     }
+
+    @Test
+    public void watchedThresholdIsConfigurable() {
+        long mb = 1024 * 1024, total = 1000 * mb;
+        org.junit.Assert.assertTrue(StremioBridge.watchedToEnd(0, 800 * mb, total, 75, 4));
+        org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 800 * mb, total, 90, 4));
+        org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 800 * mb, total, 75, 900));
+    }
 }

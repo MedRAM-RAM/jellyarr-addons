@@ -69,6 +69,8 @@ public final class StremioAddon implements Addon {
             JSONArray groups = new JSONArray();
             JSONArray general = new JSONArray();
             general.put(field("enabled", "bool", t("Addon on"), t("Serves your Jellyfin library and subtitles to Stremio and Nuvio on your home network.")));
+            general.put(field("watched_pct", "int", t("Counts as watched after (%)"), t("Share of the movie or episode that must have been played (50 to 100).")));
+            general.put(field("watched_min_mb", "int", t("Smallest stretch that counts (MB)"), t("Players also read the end of a file for its index; a read shorter than this never marks a title as watched.")));
             general.put(field("mark_watched", "bool", t("Mark as watched in Jellyfin"), t("When a player plays a movie or episode through to the end, Jellyfin shows it as watched.")));
             groups.put(new JSONObject().put("title", t("Addon")).put("fields", general));
 
@@ -125,6 +127,8 @@ public final class StremioAddon implements Addon {
             case "sub_hi": return StremioBridge.getSubHi(ctx);
             case "sub_titles": return String.valueOf(StremioBridge.isSubTitles(ctx));
             case "mark_watched": return String.valueOf(StremioBridge.isMarkWatched(ctx));
+            case "watched_pct": return String.valueOf(StremioBridge.getWatchedPct(ctx));
+            case "watched_min_mb": return String.valueOf(StremioBridge.getWatchedMinMb(ctx));
             case "sub_osv3": return String.valueOf(StremioBridge.isOsV3(ctx));
             case "sub_verify_oscom": return String.valueOf(StremioBridge.isVerifyOscom(ctx));
             case "sub_addons": return StremioBridge.getSubAddons(ctx);
@@ -152,6 +156,8 @@ public final class StremioAddon implements Addon {
             case "sub_hi": StremioBridge.setSubHi(ctx, value); return null;
             case "sub_titles": StremioBridge.setSubTitles(ctx, on); return null;
             case "mark_watched": StremioBridge.setMarkWatched(ctx, on); return null;
+            case "watched_pct": return StremioBridge.setWatchedPct(ctx, value) ? null : t("A number from 50 to 100.");
+            case "watched_min_mb": return StremioBridge.setWatchedMinMb(ctx, value) ? null : t("A number from 1 to 500.");
             case "sub_osv3": StremioBridge.setOsV3(ctx, on); return null;
             case "sub_verify_oscom": StremioBridge.setVerifyOscom(ctx, on); return null;
             case "sub_addons": return StremioBridge.setSubAddons(ctx, value) ? null : t("Each line must be a valid addon address (up to 5).");
