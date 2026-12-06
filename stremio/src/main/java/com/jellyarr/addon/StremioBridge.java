@@ -930,6 +930,7 @@ public final class StremioBridge {
                     w.setConnectTimeout(5000);
                     w.setReadTimeout(10000);
                     w.setRequestProperty("X-Emby-Token", token);
+                    w.setRequestProperty("Authorization", jfAuthHeader(token));
                     int code = w.getResponseCode();
                     w.disconnect();
                     log("watched: marked in Jellyfin (HTTP " + code + ")");
@@ -938,6 +939,19 @@ public final class StremioBridge {
                 }
             });
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * Jellyfin 10.11 can refuse the old X-Emby-Token header (EnableLegacyAuthorization off): every request also
+     * carries the Authorization header Jellyfin always accepts.
+     */
+    static String jfAuthHeader(String token) {
+        return "MediaBrowser Client=\"Jellyarr Bridge\", Device=\"Android\", DeviceId=\"jellyarr-bridge\", Version=\"1.0\", Token=\"" + token + "\"";
+    }
+
+    static void jfAuth(Map<String, String> h, String token) {
+        h.put("X-Emby-Token", token);
+        h.put("Authorization", jfAuthHeader(token));
     }
 
     private static String reason(int code) {
@@ -1068,7 +1082,7 @@ public final class StremioBridge {
             return Resp.text(503, "Jellyfin is not available.");
         }
         Map<String, String> h = new HashMap<>();
-        h.put("X-Emby-Token", token);
+        jfAuth(h, token);
         String item = seg[2];
         if (!SAFE_ID.matcher(item).matches()) return Resp.text(404, "Not found");
         switch (seg[1]) {
@@ -1130,7 +1144,7 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.3.0");
+        m.put("version", "1.3.1");
         m.put("name", "Jellyarr");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
         m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");
@@ -1185,7 +1199,7 @@ public final class StremioBridge {
         conn.setReadTimeout(20000);
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty("X-Emby-Token", token);
-        conn.setRequestProperty("Authorization", "MediaBrowser Client=\"Jellyarr Bridge\", Device=\"Android\", DeviceId=\"jellyarr-bridge\", Version=\"1.0\", Token=\"" + token + "\"");
+        conn.setRequestProperty("Authorization", jfAuthHeader(token));
         int code = conn.getResponseCode();
         if (code != 200) throw new Exception("Jellyfin HTTP " + code + " for " + pathAndQuery);
         try (InputStream in = conn.getInputStream()) {
@@ -1948,7 +1962,7 @@ public final class StremioBridge {
         if (m.size < 131072) return null;
         try {
             Map<String, String> h = new HashMap<>();
-            h.put("X-Emby-Token", jfToken(c));
+            jfAuth(h, jfToken(c));
             String url = JF + "/Videos/" + m.itemId + "/stream?static=true&MediaSourceId=" + enc(m.msId);
             int[] st = new int[1];
             h.put("Range", "bytes=0-65535");
@@ -2526,7 +2540,7 @@ public final class StremioBridge {
             }
             case "jf": { // a subtitle track of the library file (the reference), kept only for the sync check
                 Map<String, String> h = new HashMap<>();
-                h.put("X-Emby-Token", jfToken(c));
+                jfAuth(h, jfToken(c));
                 byte[] b = httpBytes("GET", JF + ref.id, h, null, 6 * 1024 * 1024, st);
                 if (st[0] != 200) throw new Exception("Jellyfin HTTP " + st[0]);
                 return decodeSubtitle(b, ref.lang);

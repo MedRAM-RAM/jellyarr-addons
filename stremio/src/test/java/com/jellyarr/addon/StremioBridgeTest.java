@@ -334,4 +334,12 @@ public class StremioBridgeTest {
         org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 800 * mb, total, 90, 4));
         org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 800 * mb, total, 75, 900));
     }
+
+    @Test public void jellyfinRequestsCarryTheAuthorizationHeader() {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        StremioBridge.jfAuth(h, "tok");
+        org.junit.Assert.assertEquals("tok", h.get("X-Emby-Token"));
+        org.junit.Assert.assertTrue(h.get("Authorization").startsWith("MediaBrowser "));
+        org.junit.Assert.assertTrue(h.get("Authorization").contains("Token=\"tok\""));
+    }
 }
