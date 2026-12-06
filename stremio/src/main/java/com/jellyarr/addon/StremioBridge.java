@@ -819,6 +819,7 @@ public final class StremioBridge {
         long ttfb = -1;
         long sent = 0;
         long startPos = 0, total = -1;
+        boolean marked = false;
         boolean closedEarly = false;
         try {
             conn.setInstanceFollowRedirects(false);
@@ -870,6 +871,8 @@ public final class StremioBridge {
                 while ((n = in.read(buf)) != -1) {
                     out.write(buf, 0, n);
                     sent += n;
+                    // mark as soon as the last 10 % is reached, not only when the player closes the connection
+                    if (!marked && watchedToEnd(startPos, sent, total)) { marked = true; markWatched(r.proxyUrl); }
                 }
                 out.flush();
             } catch (java.io.IOException e) {
@@ -877,7 +880,7 @@ public final class StremioBridge {
             }
         } finally {
             conn.disconnect();
-            if (watchedToEnd(startPos, sent, total)) markWatched(r.proxyUrl);
+            if (!marked && watchedToEnd(startPos, sent, total)) markWatched(r.proxyUrl);
             if (r.proxyUrl.contains("/Videos/") && r.proxyUrl.contains("/stream") && (sent > 256 * 1024 || ttfb > 3000)) {
                 long ms = Math.max(1, System.currentTimeMillis() - t0);
                 String rate = sent > 256 * 1024 ? String.format(Locale.US, " %.1f Mbit/s", sent * 8.0 / 1000.0 / ms) : "";
@@ -1115,7 +1118,7 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.2.0");
+        m.put("version", "1.2.1");
         m.put("name", "Jellyarr");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
         m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");
