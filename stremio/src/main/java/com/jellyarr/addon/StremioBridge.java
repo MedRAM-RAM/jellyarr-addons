@@ -443,6 +443,9 @@ public final class StremioBridge {
     public static void setSubHi(Context c, String v) {
         prefs(c).edit().putString("sub_hi", v.equals("exclude") || v.equals("prefer") ? v : "any").apply();
     }
+    /** Tell Jellyfin an item was watched when a player streams it to (nearly) the end. */
+    public static boolean isMarkWatched(Context c) { return cfgBool(c, "mark_watched", true); }
+    public static void setMarkWatched(Context c, boolean on) { prefs(c).edit().putBoolean("mark_watched", on).apply(); }
     public static boolean isSubTitles(Context c) { return cfgBool(c, "sub_titles", true); }
     public static void setSubTitles(Context c, boolean on) { prefs(c).edit().putBoolean("sub_titles", on).apply(); }
     public static boolean isOsV3(Context c) { return cfgBool(c, "sub_osv3", true); }
@@ -815,6 +818,7 @@ public final class StremioBridge {
         final long t0 = System.currentTimeMillis();
         long ttfb = -1;
         long sent = 0;
+        long startPos = 0, total = -1;
         boolean closedEarly = false;
         try {
             conn.setInstanceFollowRedirects(false);
@@ -834,6 +838,13 @@ public final class StremioBridge {
                 return;
             }
             ttfb = System.currentTimeMillis() - t0;
+            String cr = conn.getHeaderField("Content-Range");
+            if (code == 206 && cr != null) {
+                Matcher mr = CONTENT_RANGE.matcher(cr);
+                if (mr.find()) { startPos = Long.parseLong(mr.group(1)); total = Long.parseLong(mr.group(2)); }
+            } else if (code == 200) {
+                total = conn.getContentLengthLong();
+            }
             InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             StringBuilder sb = new StringBuilder();
             sb.append("HTTP/1.1 ").append(code).append(' ').append(reason(code)).append("\r\n");
@@ -866,6 +877,7 @@ public final class StremioBridge {
             }
         } finally {
             conn.disconnect();
+            if (watchedToEnd(startPos, sent, total)) markWatched(r.proxyUrl);
             if (r.proxyUrl.contains("/Videos/") && r.proxyUrl.contains("/stream") && (sent > 256 * 1024 || ttfb > 3000)) {
                 long ms = Math.max(1, System.currentTimeMillis() - t0);
                 String rate = sent > 256 * 1024 ? String.format(Locale.US, " %.1f Mbit/s", sent * 8.0 / 1000.0 / ms) : "";
@@ -873,6 +885,44 @@ public final class StremioBridge {
                         ttfb < 0 ? "-" : ttfb + "ms", human(sent), ms / 1000.0, rate, closedEarly ? "  (player closed)" : ""));
             }
         }
+    }
+
+    private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-\\d+/(\\d+)");
+    private static final Pattern VIDEO_ITEM = Pattern.compile("/Videos/([0-9a-fA-F-]{8,40})/stream");
+
+    /**
+     * True when one connection delivered a real stretch of the video (4 MB or more: players also read the last
+     * bytes of a file for its index, which must not count) and ended within the last 10 % of the file.
+     */
+    static boolean watchedToEnd(long startPos, long sent, long total) {
+        return total > 0 && sent >= 4L * 1024 * 1024 && startPos + sent >= total * 0.9;
+    }
+
+    /** Marks the Jellyfin item behind a /Videos/<id>/stream URL as played, in the background. Never throws. */
+    private void markWatched(final String proxyUrl) {
+        final Context c = app;
+        final ExecutorService p = pool;
+        if (c == null || p == null || !isMarkWatched(c)) return;
+        Matcher m = VIDEO_ITEM.matcher(proxyUrl);
+        if (!m.find()) return;
+        final String id = m.group(1);
+        try {
+            p.execute(() -> {
+                try {
+                    String token = jfToken(c);
+                    HttpURLConnection w = (HttpURLConnection) new URL(JF + "/Users/" + userId(c) + "/PlayedItems/" + id).openConnection();
+                    w.setRequestMethod("POST");
+                    w.setConnectTimeout(5000);
+                    w.setReadTimeout(10000);
+                    w.setRequestProperty("X-Emby-Token", token);
+                    int code = w.getResponseCode();
+                    w.disconnect();
+                    log("watched: marked in Jellyfin (HTTP " + code + ")");
+                } catch (Throwable t) {
+                    Log.w(TAG, "mark watched: " + t.getMessage());
+                }
+            });
+        } catch (Throwable ignored) {}
     }
 
     private static String reason(int code) {

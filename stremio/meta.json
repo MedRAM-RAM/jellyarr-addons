@@ -2,7 +2,7 @@
   "id": "stremio-bridge",
   "name": "Stremio & Nuvio",
   "description": "Plays your Jellyfin library in Stremio, Nuvio and other Stremio-addon players, and gives them subtitles.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
   "entry": "com.jellyarr.addon.StremioAddon"
 }

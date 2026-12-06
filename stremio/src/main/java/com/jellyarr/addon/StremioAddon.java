@@ -69,6 +69,7 @@ public final class StremioAddon implements Addon {
             JSONArray groups = new JSONArray();
             JSONArray general = new JSONArray();
             general.put(field("enabled", "bool", t("Addon on"), t("Serves your Jellyfin library and subtitles to Stremio and Nuvio on your home network.")));
+            general.put(field("mark_watched", "bool", t("Mark as watched in Jellyfin"), t("When a player plays a movie or episode through to the end, Jellyfin shows it as watched.")));
             groups.put(new JSONObject().put("title", t("Addon")).put("fields", general));
 
             JSONArray subs = new JSONArray();
@@ -123,6 +124,7 @@ public final class StremioAddon implements Addon {
             case "sub_sync": return StremioBridge.getSubSync(ctx);
             case "sub_hi": return StremioBridge.getSubHi(ctx);
             case "sub_titles": return String.valueOf(StremioBridge.isSubTitles(ctx));
+            case "mark_watched": return String.valueOf(StremioBridge.isMarkWatched(ctx));
             case "sub_osv3": return String.valueOf(StremioBridge.isOsV3(ctx));
             case "sub_verify_oscom": return String.valueOf(StremioBridge.isVerifyOscom(ctx));
             case "sub_addons": return StremioBridge.getSubAddons(ctx);
@@ -149,6 +151,7 @@ public final class StremioAddon implements Addon {
             case "sub_sync": StremioBridge.setSubSync(ctx, value); return null;
             case "sub_hi": StremioBridge.setSubHi(ctx, value); return null;
             case "sub_titles": StremioBridge.setSubTitles(ctx, on); return null;
+            case "mark_watched": StremioBridge.setMarkWatched(ctx, on); return null;
             case "sub_osv3": StremioBridge.setOsV3(ctx, on); return null;
             case "sub_verify_oscom": StremioBridge.setVerifyOscom(ctx, on); return null;
             case "sub_addons": return StremioBridge.setSubAddons(ctx, value) ? null : t("Each line must be a valid addon address (up to 5).");

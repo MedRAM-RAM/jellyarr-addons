@@ -306,4 +306,15 @@ public class StremioBridgeTest {
         }
     }
 
+
+    @Test
+    public void watchedToEndNeedsARealStretchNearTheEnd() {
+        long mb = 1024 * 1024, total = 1000 * mb;
+        org.junit.Assert.assertTrue(StremioBridge.watchedToEnd(0, 950 * mb, total));
+        org.junit.Assert.assertTrue(StremioBridge.watchedToEnd(500 * mb, 460 * mb, total));
+        // players read the file's tail for its index: small, must not count
+        org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(999 * mb, 1 * mb, total));
+        org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 300 * mb, total));
+        org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 950 * mb, -1));
+    }
 }
