@@ -317,4 +317,13 @@ public class StremioBridgeTest {
         org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 300 * mb, total));
         org.junit.Assert.assertFalse(StremioBridge.watchedToEnd(0, 950 * mb, -1));
     }
+
+    @Test
+    public void titlesWithoutImdbAreFoundByNameAndYear() {
+        org.junit.Assert.assertEquals(StremioBridge.nameKey("Amélie", 2001), StremioBridge.nameKey("amelie!", 2001));
+        org.junit.Assert.assertNotEquals(StremioBridge.nameKey("Dune", 1984), StremioBridge.nameKey("Dune", 2021));
+        org.junit.Assert.assertNull(StremioBridge.nameKey("!!!", 2000));
+        org.junit.Assert.assertEquals(2019, StremioBridge.yearOf("2019-2023"));
+        org.junit.Assert.assertEquals(0, StremioBridge.yearOf(""));
+    }
 }

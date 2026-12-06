@@ -1115,7 +1115,7 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.1.0");
+        m.put("version", "1.2.0");
         m.put("name", "Jellyarr");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
         m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");
@@ -1196,31 +1196,97 @@ public final class StremioBridge {
         return first;
     }
 
-    /** imdb id -> Jellyfin item ids (movies and series), rebuilt every few minutes. */
+    /** "name|year" (normalised) -> Jellyfin item ids, for titles that carry no IMDb id in Jellyfin. */
+    private volatile Map<String, List<String>> nameToItems = Collections.emptyMap();
+    private final java.util.concurrent.atomic.AtomicBoolean indexRefreshing = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * imdb id -> Jellyfin item ids (movies and series). Rebuilt every few minutes, but a stale copy is returned at
+     * once while the new one is built in the background: a big library takes a while to list on a phone, and a
+     * TV would give up waiting for the addon.
+     */
     private Map<String, List<String>> imdbIndex(Context c) throws Exception {
         long now = System.currentTimeMillis();
-        if (now - indexBuiltAt < INDEX_TTL_MS) return imdbToItems;
+        if (indexBuiltAt > 0 && now - indexBuiltAt < INDEX_TTL_MS) return imdbToItems;
+        if (indexBuiltAt > 0) {
+            if (indexRefreshing.compareAndSet(false, true)) {
+                fetchPool.submit(() -> {
+                    try { buildIndex(c); } catch (Throwable t) { Log.w(TAG, "index refresh: " + t.getMessage()); }
+                    finally { indexRefreshing.set(false); }
+                });
+            }
+            return imdbToItems;
+        }
         synchronized (this) {
-            if (now - indexBuiltAt < INDEX_TTL_MS) return imdbToItems;
-            String uid = userId(c);
+            if (indexBuiltAt > 0) return imdbToItems;
+            return buildIndex(c);
+        }
+    }
+
+    private Map<String, List<String>> buildIndex(Context c) throws Exception {
+        String uid = userId(c);
+        Map<String, List<String>> map = new HashMap<>();
+        Map<String, List<String>> names = new HashMap<>();
+        int start = 0, page = 400;
+        while (true) {
             JSONObject res = new JSONObject(jfGet(c, "/Users/" + uid + "/Items?IncludeItemTypes=Movie,Series&Recursive=true"
-                    + "&Fields=ProviderIds&EnableImages=false&EnableUserData=false"));
+                    + "&Fields=ProviderIds,ProductionYear&EnableImages=false&EnableUserData=false&SortBy=SortName"
+                    + "&StartIndex=" + start + "&Limit=" + page));
             JSONArray items = res.optJSONArray("Items");
-            Map<String, List<String>> map = new HashMap<>();
-            if (items != null) {
-                for (int i = 0; i < items.length(); i++) {
-                    JSONObject it = items.getJSONObject(i);
-                    String imdb = imdbOf(it);
-                    if (imdb == null) continue;
+            if (items == null || items.length() == 0) break;
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.getJSONObject(i);
+                String imdb = imdbOf(it);
+                if (imdb != null) {
                     List<String> l = map.get(imdb);
                     if (l == null) { l = new ArrayList<>(); map.put(imdb, l); }
                     l.add(it.optString("Id"));
                 }
+                // every title also by name + year, to find those whose Jellyfin entry has no IMDb id
+                String key = nameKey(it.optString("Name"), it.optInt("ProductionYear", 0));
+                if (key != null) {
+                    List<String> l = names.get(key);
+                    if (l == null) { l = new ArrayList<>(); names.put(key, l); }
+                    l.add(it.optString("Id"));
+                }
             }
-            imdbToItems = map;
-            indexBuiltAt = now;
-            return map;
+            start += items.length();
+            if (items.length() < page) break;
         }
+        nameToItems = names;
+        imdbToItems = map;
+        indexBuiltAt = System.currentTimeMillis();
+        return map;
+    }
+
+    static String nameKey(String name, int year) {
+        if (name == null) return null;
+        String n = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKD)
+                .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", "");
+        return n.isEmpty() ? null : n + "|" + year;
+    }
+
+    /** First four digits of a Cinemeta "releaseInfo" / "year" ("2019", "2019-2023"), 0 when none. */
+    static int yearOf(String s) {
+        if (s == null) return 0;
+        Matcher m = Pattern.compile("(19|20)\\d\\d").matcher(s);
+        return m.find() ? Integer.parseInt(m.group()) : 0;
+    }
+
+    /**
+     * The library items for an IMDb id: by the id when Jellyfin has it, else by the title and year Cinemeta gives
+     * for that id (library entries without an IMDb id would otherwise never show a stream). Null when none.
+     */
+    private List<String> itemsFor(Context c, String type, String imdb) throws Exception {
+        List<String> ids = imdbIndex(c).get(imdb);
+        if (ids != null && !ids.isEmpty()) return ids;
+        if (imdb == null || !imdb.startsWith("tt") || nameToItems.isEmpty()) return ids;
+        JSONObject cm = cinemeta("series".equals(type) ? "series" : "movie", imdb);
+        if (cm == null) return ids;
+        int year = yearOf(cm.optString("year", cm.optString("releaseInfo", "")));
+        String key = nameKey(cm.optString("name"), year);
+        List<String> byName = key == null ? null : nameToItems.get(key);
+        return byName != null ? byName : ids;
     }
 
     private static String imdbOf(JSONObject item) {
@@ -1359,7 +1425,7 @@ public final class StremioBridge {
      * title is not in the library.
      */
     private JSONObject jellyfinMetaForImdb(Context c, String type, String imdb, String self) throws Exception {
-        List<String> ids = imdbIndex(c).get(imdb);
+        List<String> ids = itemsFor(c, type, imdb);
         if (ids == null || ids.isEmpty()) return null;
         String uid = userId(c);
         String wantType = "series".equals(type) ? "Series" : "Movie";
@@ -1441,7 +1507,7 @@ public final class StremioBridge {
 
         // Local files first
         try {
-            List<String> ids = imdbIndex(c).get(imdb);
+            List<String> ids = itemsFor(c, type, imdb);
             if (ids != null) {
                 for (String itemId : ids) {
                     if ("series".equals(type) && season >= 0) {
@@ -1832,7 +1898,7 @@ public final class StremioBridge {
     private LocalMatch localMatch(Context c, SyncCtx x) {
         if (x.filename == null && x.videoSize <= 0) return null;
         try {
-            List<String> ids = imdbIndex(c).get(x.imdb);
+            List<String> ids = itemsFor(c, x.season >= 0 ? "series" : "movie", x.imdb);
             if (ids == null) return null;
             for (String itemId : ids) {
                 String target = itemId;
@@ -2582,7 +2648,7 @@ public final class StremioBridge {
             String[] p = id.split(":");
             int season = p.length >= 3 ? parseInt(p[1]) : -1;
             int episode = p.length >= 3 ? parseInt(p[2]) : -1;
-            List<String> ids = imdbIndex(c).get(p[0]);
+            List<String> ids = itemsFor(c, type, p[0]);
             if (ids == null) return;
             for (String itemId : ids) {
                 if ("series".equals(type) && season >= 0) {
