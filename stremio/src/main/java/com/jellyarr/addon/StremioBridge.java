@@ -1207,10 +1207,10 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.4.1");
+        m.put("version", "1.4.2");
         m.put("name", "Aurel");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
-        m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");
+        m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/aurel-addons/main/art/aurel_logo_256.png");
         m.put("types", new JSONArray().put("movie").put("series"));
         m.put("idPrefixes", new JSONArray().put("tt").put("jellyarr:"));
 
