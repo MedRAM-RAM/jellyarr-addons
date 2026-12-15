@@ -76,7 +76,7 @@ jobs:
           jf = json.load(open('jellyfin/meta.json'))
           st = json.load(open('stremio/meta.json'))
           index = {"addons": [
-              {"id": "jellyfin-subtitles", "kind": "jellyfin-plugin", "name": "Jellyarr Subtitles (Jellyfin plugin)",
+              {"id": "jellyfin-subtitles", "kind": "jellyfin-plugin", "name": "Aurel Subtitles (Jellyfin plugin)",
                "description": "Adds the app's subtitle sources to Jellyfin's own subtitle search.",
                "version": jf["version"], "url": f"{base}/jellyfin-subtitles.zip", "sha256": sha('out/jellyfin-subtitles.zip')},
               {"id": st["id"], "kind": "dex", "name": st["name"], "description": st["description"], "api": st["api"],
@@ -95,4 +95,4 @@ jobs:
           if [ "${GITHUB_REF_NAME}" = "main" ]; then FLAGS="--latest"; fi
           gh release create "$TAG" out/addons.json out/jellyfin-subtitles.zip out/stremio-bridge.zip $FLAGS \
             --target "$GITHUB_SHA" --title "Addons $TAG" \
-            --notes "Built from ${GITHUB_SHA}. The Jellyarr app reads addons.json from the latest release."
+            --notes "Built from ${GITHUB_SHA}. The Aurel app reads addons.json from the latest release."

@@ -9,7 +9,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * The Jellyarr Stremio addon as the app sees it: it plays the Jellyfin library in Stremio, Nuvio and other
+ * The Aurel Stremio addon (formerly Jellyarr) as the app sees it: it plays the Jellyfin library in Stremio, Nuvio and other
  * Stremio-addon players and gives them subtitles. {@link StremioBridge} does the work; this class only maps it to
  * the {@link Addon} contract (describe / settings / actions), so the app can show it without knowing its classes.
  */

@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging;
 namespace Jellyarr.Subtitles
 {
     /// <summary>
-    /// Jellyfin's "search for subtitles" asks the Jellyarr app on this phone, which queries its sources
+    /// Jellyfin's "search for subtitles" asks the Aurel app on this phone, which queries its sources
     /// (SubDL, Wyzie, SubSource, OpenSubtitles, other Stremio subtitle addons) and ranks the answers.
     /// Search and download both stay on 127.0.0.1.
     /// </summary>
@@ -37,7 +37,7 @@ namespace Jellyarr.Subtitles
             _libraryManager = libraryManager;
         }
 
-        public string Name => "Jellyarr";
+        public string Name => "Aurel";
 
         public int Order => 0;
 
@@ -70,7 +70,7 @@ namespace Jellyarr.Subtitles
                     episode?.Series?.ProviderIds.TryGetValue("Imdb", out imdb);
                     if (string.IsNullOrWhiteSpace(imdb) || request.ParentIndexNumber == null || request.IndexNumber == null)
                     {
-                        _logger.LogInformation("Jellyarr subtitles: the episode has no IMDb id, season or number, nothing to search.");
+                        _logger.LogInformation("Aurel subtitles: the episode has no IMDb id, season or number, nothing to search.");
                         return found;
                     }
                     id = imdb + ":" + request.ParentIndexNumber.Value.ToString(CultureInfo.InvariantCulture)
@@ -82,7 +82,7 @@ namespace Jellyarr.Subtitles
                     (item as Movie)?.ProviderIds.TryGetValue("Imdb", out imdb);
                     if (string.IsNullOrWhiteSpace(imdb))
                     {
-                        _logger.LogInformation("Jellyarr subtitles: the movie has no IMDb id, nothing to search.");
+                        _logger.LogInformation("Aurel subtitles: the movie has no IMDb id, nothing to search.");
                         return found;
                     }
                     id = imdb!;
@@ -98,7 +98,7 @@ namespace Jellyarr.Subtitles
                 using var response = await Http.GetAsync(url, cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("Jellyarr subtitles: the app answered HTTP {Code}. Is the Jellyarr addon turned on?", (int)response.StatusCode);
+                    _logger.LogInformation("Aurel subtitles: the app answered HTTP {Code}. Is the Aurel addon turned on?", (int)response.StatusCode);
                     return found;
                 }
 
@@ -122,18 +122,18 @@ namespace Jellyarr.Subtitles
                     {
                         Id = Encode(sublang, link!),
                         ProviderName = Name,
-                        Name = string.IsNullOrEmpty(source) ? "Jellyarr" : source,
+                        Name = string.IsNullOrEmpty(source) ? "Aurel" : source,
                         Comment = fit,
                         Format = "srt",
                         ThreeLetterISOLanguageName = sublang
                     });
                 }
 
-                _logger.LogInformation("Jellyarr subtitles: {Count} found for {Id} [{Lang}].", found.Count, id, lang);
+                _logger.LogInformation("Aurel subtitles: {Count} found for {Id} [{Lang}].", found.Count, id, lang);
             }
             catch (Exception e)
             {
-                _logger.LogWarning(e, "Jellyarr subtitles: search failed: {Message}", e.Message);
+                _logger.LogWarning(e, "Aurel subtitles: search failed: {Message}", e.Message);
             }
 
             return found;
@@ -143,7 +143,7 @@ namespace Jellyarr.Subtitles
         {
             Decode(id, out string lang, out string link);
             var uri = new Uri(link);
-            if (!IsLoopback(uri)) throw new InvalidOperationException("Jellyarr subtitles are only downloaded from this phone.");
+            if (!IsLoopback(uri)) throw new InvalidOperationException("Aurel subtitles are only downloaded from this phone.");
 
             using var response = await Http.GetAsync(uri, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();

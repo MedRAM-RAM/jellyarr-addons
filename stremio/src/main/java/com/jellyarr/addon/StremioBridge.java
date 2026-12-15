@@ -43,7 +43,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Jellyarr Bridge: a Stremio addon served from inside the app, so Stremio, Nuvio and other
+ * Aurel Bridge (formerly Jellyarr): a Stremio addon served from inside the app, so Stremio, Nuvio and other
  * Stremio-addon players on the home network can play the Jellyfin library and get subtitles.
  *
  * <ul>
@@ -834,7 +834,7 @@ public final class StremioBridge {
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(120000);
-            conn.setRequestProperty("User-Agent", "Jellyarr-Bridge/1.1");
+            conn.setRequestProperty("User-Agent", "Aurel-Bridge/1.1");
             if (req.range != null) conn.setRequestProperty("Range", req.range);
             if (r.proxyHeaders != null) {
                 for (Map.Entry<String, String> e : r.proxyHeaders.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
@@ -953,7 +953,7 @@ public final class StremioBridge {
      * carries the Authorization header Jellyfin always accepts.
      */
     static String jfAuthHeader(String token) {
-        return "MediaBrowser Client=\"Jellyarr Bridge\", Device=\"Android\", DeviceId=\"jellyarr-bridge\", Version=\"1.0\", Token=\"" + token + "\"";
+        return "MediaBrowser Client=\"Aurel\", Device=\"Android\", DeviceId=\"jellyarr-bridge\", Version=\"1.0\", Token=\"" + token + "\"";
     }
 
     static void jfAuth(Map<String, String> h, String token) {
@@ -1072,7 +1072,7 @@ public final class StremioBridge {
             return Resp.redirect(CONFIGURE_PAGE + "#base=" + enc(base) + "&cfg="
                     + (cur != null ? encodeUrlSettings(cur) : currentUrlSettings(c)));
         }
-        if (rest.isEmpty()) return Resp.text(200, "Jellyarr Bridge: add " + self + "/manifest.json to Stremio or Nuvio.");
+        if (rest.isEmpty()) return Resp.text(200, "Aurel: add " + self + "/manifest.json to Stremio or Nuvio.");
 
         String[] seg = rest.split("/");
         if (seg.length >= 2 && seg[0].equals("jf")) return jf(c, seg, q >= 0 ? req.path.substring(q + 1) : "");
@@ -1093,13 +1093,13 @@ public final class StremioBridge {
         }
     }
 
-    /** Set while Jellyfin's own subtitle search asks (through the Jellyarr plugin): the one language it wants. */
+    /** Set while Jellyfin's own subtitle search asks (through the Aurel plugin): the one language it wants. */
     private static final ThreadLocal<List<String>> LANG_OVERRIDE = new ThreadLocal<>();
     /** Set for that search too: Jellyfin's own existing subtitles are not offered back to Jellyfin. */
     private static final ThreadLocal<Boolean> NO_LOCAL_SUBS = new ThreadLocal<>();
 
     /**
-     * Subtitle search for the Jellyarr plugin inside Jellyfin: {@code /jellyfin/subtitles/<movie|series>/<imdb[:s:e]>.json
+     * Subtitle search for the Aurel plugin inside Jellyfin: {@code /jellyfin/subtitles/<movie|series>/<imdb[:s:e]>.json
      * ?lang=eng&filename=...}. Same sources, ranking and answers as the Stremio route, for one language, and the
      * links in the answer point at this phone. Answered only to apps on this phone (the plugin runs there), so it
      * needs no key and no key has to be copied into Jellyfin.
@@ -1207,8 +1207,8 @@ public final class StremioBridge {
     private JSONObject manifest(Context c) throws Exception {
         JSONObject m = new JSONObject();
         m.put("id", "app.jellyarr.bridge");
-        m.put("version", "1.4.0");
-        m.put("name", "Jellyarr");
+        m.put("version", "1.4.1");
+        m.put("name", "Aurel");
         m.put("description", "Your Jellyfin library and subtitles in one addon.");
         m.put("logo", "https://raw.githubusercontent.com/MedRAM-RAM/Jellyarr/main/art/jellyarr_logo_v11-1_dark_192.png");
         m.put("types", new JSONArray().put("movie").put("series"));
@@ -2307,7 +2307,7 @@ public final class StremioBridge {
     private static int episodeOf(String id) { String[] p = id.split(":"); return p.length >= 3 ? parseInt(p[2]) : -1; }
 
     private static final Pattern SUBDL_PATH = Pattern.compile("^/subtitle/(\\d{1,12}-\\d{1,12})\\.zip$");
-    private static final String PROVIDER_UA = "Jellyarr v3.0";
+    private static final String PROVIDER_UA = "Aurel v3.0";
 
     /** What a subtitle link served by the bridge stands for; the provider is asked only when the file is opened. */
     private static final class SubRef {
@@ -2826,7 +2826,7 @@ public final class StremioBridge {
             JSONArray vsubs = new JSONArray();
             collectExternalSubs(ms, itemId, msId, self, vsubs);
             JSONObject s = new JSONObject();
-            s.put("name", "Jellyarr\n📁 " + (res.isEmpty() ? "Local" : res));
+            s.put("name", "Aurel\n📁 " + (res.isEmpty() ? "Local" : res));
             String desc = "🏠 Jellyfin library\n📄 " + file + (size > 0 ? "\n💾 " + human(size) : "");
             putStreamText(s, desc);
             s.put("url", self + "/jf/video/" + itemId + "/" + enc(msId));
@@ -2860,7 +2860,7 @@ public final class StremioBridge {
             HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(readTimeoutMs);
-            conn.setRequestProperty("User-Agent", "Jellyarr-Bridge/1.1");
+            conn.setRequestProperty("User-Agent", "Aurel-Bridge/1.1");
             conn.setRequestProperty("Accept", "application/json");
             int code = conn.getResponseCode();
             if (code != 200) {
